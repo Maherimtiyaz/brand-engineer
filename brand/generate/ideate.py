@@ -83,7 +83,7 @@ def generate_candidates(llm: JSONLLM, ctx: IdeationContext, n: int) -> list[Idea
         rejections="\n".join(ctx.rejections) or "(none yet)",
         n=n,
     )
-    out = llm.complete_json(system, user, IdeasOut)
+    out = llm.complete_json(system, user, IdeasOut, max_tokens=3000)
     if not out.ideas:
         raise LLMError("The model returned no ideas.")
     return out.ideas
@@ -104,7 +104,7 @@ def revise_idea(llm: JSONLLM, ctx: IdeationContext, idea: Idea, feedback: str) -
         idea=current.model_dump_json(indent=2),
         feedback=feedback,
     )
-    return llm.complete_json(system, user, IdeaOut)
+    return llm.complete_json(system, user, IdeaOut, max_tokens=700)
 
 
 def resolve(out: IdeaOut, ctx: IdeationContext, idea_id: str) -> Idea:

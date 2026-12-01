@@ -8,7 +8,7 @@ from typing import Callable
 from brand.analyze.taxonomy import TAXONOMY_VERSION, describe_for_prompt
 from brand.db import Database
 from brand.generate import prompts
-from brand.llm import JSONLLM, LLMError
+from brand.llm import JSONLLM, LLMError, LLMTimeout, LLMUnreachable
 from brand.models import Annotation, AnnotationOut, Post
 
 
@@ -23,7 +23,7 @@ def annotate_post(llm: JSONLLM, post: Post) -> Annotation:
     system_t, user_t = prompts.load("annotate")
     system = prompts.render(system_t, taxonomy=describe_for_prompt())
     user = prompts.render(user_t, creator=post.creator, text=post.text)
-    out = llm.complete_json(system, user, AnnotationOut, temperature=0.0)
+    out = llm.complete_json(system, user, AnnotationOut, temperature=0.0, max_tokens=400)
     return Annotation(
         post_id=post.id, model=llm.model_name, taxonomy_version=TAXONOMY_VERSION, **out.model_dump()
     )
@@ -45,8 +45,8 @@ def annotate_pending(
             stats.errors.append(f"{post.id}: {e}")
             if on_progress:
                 on_progress(post, None, str(e))
-            if "Can't reach" in str(e):
-                break
+            if isinstance(e, (LLMUnreachable, LLMTimeout)):
+                break  # every following post would fail the same way
             continue
         db.save_annotation(ann)
         stats.done += 1

@@ -138,7 +138,7 @@ def init():
 
 
 @app.command()
-def doctor():
+def doctor(structured: bool = typer.Option(False, "--structured", help="Also time one real JSON annotation call")):
     """Check configuration, data and LLM connectivity."""
     s = get_settings()
     db = _db()
@@ -163,6 +163,30 @@ def doctor():
             console.print(f"[green]ok[/green] {cfg.describe()}  (replied: {reply[:20]!r})")
         except Exception as e:  # noqa: BLE001 - show any connection problem
             console.print(f"[red]x[/red] {cfg.describe()}  {type(e).__name__}: {str(e)[:120]}")
+    if structured:
+        _structured_test()
+
+
+def _structured_test():
+    """Run one real annotation call and report speed and which JSON mode worked."""
+    from brand.analyze.annotate import annotate_post
+    from brand.models import Post
+
+    cfg = llm_config("cheap")
+    console.print(f"\nStructured-output test ({cfg.model}, timeout {cfg.timeout:.0f}s, cap {cfg.max_tokens} tokens)...")
+    post = Post(id="p_test", creator="someone",
+                text="Most teams add a vector database before they have 50 documents. Start with grep.")
+    try:
+        llm = LLMClient("cheap")
+        ann = annotate_post(llm, post)
+    except LLMError as e:
+        console.print(f"[red]x[/red] {e}")
+        return
+    console.print(f"[green]ok[/green] {llm.last_seconds:.1f}s for the last request, JSON mode: {llm.mode}")
+    console.print(f"   {ann.hook_type} / {ann.structure} / {ann.value_type}  pattern: {ann.pattern}")
+    if llm.last_seconds > 60:
+        console.print("[yellow]Slow: annotating 100 posts would take over an hour. Consider a smaller "
+                      "model for LLM_CHEAP_MODEL (e.g. llama3.2:3b or qwen2.5:3b).[/yellow]")
 
 
 # ------------------------------------------------------------ research --
@@ -274,10 +298,11 @@ def research_annotate(
     llm = _llm("cheap")
 
     def progress(post, ann, err):
+        secs = f"[dim]{llm.last_seconds:.0f}s[/dim]"
         if err:
-            console.print(f"[red]x[/red] {post.id} {err[:120]}")
+            console.print(f"[red]x[/red] {post.id} {secs} {err}")
         else:
-            console.print(f"[green]ok[/green] {post.id} @{post.creator}: {ann.hook_type} / {ann.structure}")
+            console.print(f"[green]ok[/green] {post.id} {secs} @{post.creator}: {ann.hook_type} / {ann.structure}")
 
     stats = annotate_pending(db, llm, limit=limit, redo=redo, on_progress=progress)
     console.print(f"\nAnnotated {stats.done}, already cached {stats.skipped_cached}, errors {len(stats.errors)}.")

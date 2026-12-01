@@ -41,7 +41,7 @@ def rubric(llm: JSONLLM, idea: Idea, ctx: IdeationContext) -> RubricOut:
         hook=idea.hook, angle=idea.angle, hook_type=idea.hook_type, structure=idea.structure,
         from_notes=", ".join(idea.from_notes) or "(none)",
     )
-    return llm.complete_json(system, user, RubricOut, temperature=0.0)
+    return llm.complete_json(system, user, RubricOut, temperature=0.0, max_tokens=400)
 
 
 def critique(

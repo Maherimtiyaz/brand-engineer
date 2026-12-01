@@ -5,7 +5,7 @@ import pytest
 
 from brand.collect.x_api import XApiCollector
 from brand.config import LLMConfig
-from brand.llm import LLMClient, LLMError, extract_json
+from brand.llm import LLMClient, LLMError, LLMTimeout, extract_json
 from brand.models import AnnotationOut, Idea
 from brand.track.metrics import build_metrics_report, import_csv
 
@@ -27,8 +27,12 @@ class FakeCompletions:
         if self.reject_schema and rf.get("type") == "json_schema":
             req = httpx.Request("POST", "http://x")
             raise BadRequestError("no schema", response=httpx.Response(400, request=req), body=None)
-        msg = SimpleNamespace(content=self.replies.pop(0))
-        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        content, finish = r if isinstance(r, tuple) else (r, "stop")
+        msg = SimpleNamespace(content=content)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason=finish)])
 
 
 def _client(fake):
@@ -100,3 +104,44 @@ def test_metrics_import_and_report(db, tmp_path):
     r = build_metrics_report(db)
     assert r["baseline"]["median_impressions"] == 2000
     assert r["by"]["hook_type"]["misconception"]["vs_baseline_impressions"] == 1.5
+
+
+def test_llm_sends_output_cap_and_keeps_schema_out_of_prompt_in_schema_mode():
+    fake = FakeCompletions([GOOD])
+    _client(fake).complete_json("s", "u", AnnotationOut, max_tokens=400)
+    kw = fake.kwargs[0]
+    assert kw["max_tokens"] == 400
+    assert '"properties"' not in kw["messages"][0]["content"]
+
+
+def test_llm_downgrades_when_output_is_cut_off():
+    # constrained mode emits whitespace until the cap; json_object mode then works
+    fake = FakeCompletions([("   \n\n   ", "length"), GOOD])
+    client = _client(fake)
+    assert client.complete_json("s", "u", AnnotationOut).hook_type == "common_mistake"
+    assert client.mode == "json_object"
+    assert '"properties"' in fake.kwargs[1]["messages"][0]["content"]  # schema now in the prompt
+
+
+def test_llm_timeout_is_reported_once_without_hidden_retries():
+    from openai import APITimeoutError
+
+    fake = FakeCompletions([APITimeoutError(request=httpx.Request("POST", "http://x"))])
+    with pytest.raises(LLMTimeout) as e:
+        _client(fake).complete_json("s", "u", AnnotationOut)
+    assert len(fake.kwargs) == 1 and "longer than" in str(e.value)
+
+
+def test_annotation_stops_after_a_timeout(loaded_db):
+    from brand.analyze.annotate import annotate_pending
+
+    class Slow:
+        model_name = "slow"
+        calls = 0
+
+        def complete_json(self, *a, **k):
+            Slow.calls += 1
+            raise LLMTimeout("too slow")
+
+    stats = annotate_pending(loaded_db, Slow())
+    assert Slow.calls == 1 and stats.done == 0 and len(stats.errors) == 1

@@ -35,6 +35,8 @@ class LLMConfig:
     base_url: str | None
     api_key: str | None
     temperature: float
+    timeout: float = 600.0  # seconds per request
+    max_tokens: int = 2048  # hard cap on output length
 
     @property
     def configured(self) -> bool:
@@ -60,6 +62,8 @@ def llm_config(role: str) -> LLMConfig:
         base_url=_env(prefix + "BASE_URL", "LLM_BASE_URL"),
         api_key=_env(prefix + "API_KEY", "LLM_API_KEY", default="not-needed"),
         temperature=float(_env(prefix + "TEMPERATURE", default=default_temp)),
+        timeout=float(_env(prefix + "TIMEOUT", "LLM_TIMEOUT", default="600")),
+        max_tokens=int(_env(prefix + "MAX_TOKENS", "LLM_MAX_TOKENS", default="2048")),
     )
 
 

@@ -39,7 +39,7 @@ def write_draft(
     warnings: list[str] = []
     out: DraftOut | None = None
     for _attempt in range(2):
-        out = llm.complete_json(system, prompts.render(user_t, feedback=feedback, **base), DraftOut)
+        out = llm.complete_json(system, prompts.render(user_t, feedback=feedback, **base), DraftOut, max_tokens=1500)
         warnings = []
         for i, v in enumerate(out.variants, start=1):
             if v.format == "short_post" and len(v.posts) > 1:

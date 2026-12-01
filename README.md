@@ -102,6 +102,7 @@ brand research import data/creator_research/sample.jsonl
 - **Fixed labels.** `brand/analyze/taxonomy.py` lists every hook type, structure and so on. The annotator must pick from those lists (enforced through a JSON schema). If you change a list, bump `TAXONOMY_VERSION`; posts are then re-annotated.
 - **"What works" is relative.** Each post is scored as engagement divided by that creator's median engagement, so a big account's average post doesn't beat a small account's best one. Only patterns that reach the top third are passed to idea generation. Without engagement numbers, the report falls back to ranking by frequency and says so.
 - **The critic is a loop with a limit.** Python hard checks (banned phrases, hook ≤ 120 chars, title case, copy overlap with source posts, at least one source and note) run first. Then an LLM rubric. A failing idea gets one rewrite with the reasons, and is dropped if it still fails.
+- **Slow or stuck local models.** Every request has an output cap (`LLM_MAX_TOKENS`, default 2048) and a timeout (`LLM_TIMEOUT`, default 600s). If the model hits the cap without finishing, the request is retried in a looser JSON mode. A timeout stops the run with a clear message. `brand doctor --structured` times one real annotation call. For Ollama, set `OLLAMA_CONTEXT_LENGTH=8192` and restart it, so long prompts aren't silently cut off.
 - **Model roles.** `cheap` (annotation, rubric) and `strong` (ideas, writing). Both default to `LLM_MODEL`. If ideas read flat, try a stronger model for `LLM_STRONG_MODEL` only.
 
 ## Real X data

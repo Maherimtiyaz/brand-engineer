@@ -23,7 +23,7 @@ class FakeLLM:
         self.handlers = handlers
         self.calls: list[tuple[str, str, type]] = []
 
-    def complete_json(self, system, user, model_cls, temperature=None):
+    def complete_json(self, system, user, model_cls, temperature=None, max_tokens=None):
         self.calls.append((system, user, model_cls))
         return self.handlers[model_cls](system, user)
 
