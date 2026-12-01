@@ -1,0 +1,35 @@
+# Your profile. Every LLM step reads this. Edit it to describe you.
+
+name: ""
+role: "Software engineer building LLM applications (RAG, agents, evals)"
+
+expertise:
+  - Python backends
+  - Retrieval-augmented generation
+  - LLM evaluation
+  - Running local models with Ollama
+
+audience: "Engineers shipping LLM features to production, mid-level to senior"
+
+pillars:
+  - AI engineering lessons from real systems
+  - Evals and measuring LLM quality
+  - Practical RAG and agent architecture
+
+voice: "Direct, specific, a little dry. Short sentences. Numbers over adjectives. No hype."
+
+# Phrases you never want in your posts (added to the built-in banned list).
+avoid:
+  - "10x"
+  - "AI will replace"
+
+# 5-10 of your own past posts, pasted verbatim. The writer copies your voice from these.
+voice_samples: []
+
+# Creators to research. Used by `brand research sync` (X API).
+creators:
+  - karpathy
+  - swyx
+  - hwchase17
+  - rasbt
+  - _jasonwei

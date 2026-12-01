@@ -1,0 +1,12 @@
+{"id": "good-1", "hook": "A bigger context window made our RAG answers worse.", "angle": "Going from 40 to 8 chunks raised eval accuracy from 71% to 83%.", "expect": "pass"}
+{"id": "good-2", "hook": "Our agent got more reliable when we deleted two of its tools.", "angle": "Tool-selection errors were 60% of failures; fewer tools, fewer wrong picks.", "expect": "pass"}
+{"id": "good-3", "hook": "If your evals pass but users hate the product, the evals measure the wrong thing.", "angle": "We sampled 50 real conversations and found our metric ignored tone entirely.", "expect": "pass"}
+{"id": "good-4", "hook": "The reranker beat every embedding model swap we tried.", "angle": "One extra call, +12 points on our 120-question set.", "expect": "pass"}
+{"id": "good-5", "hook": "Your AI agent probably doesn't need another framework.", "angle": "Validate the task with one prompt and a for loop before adding orchestration.", "expect": "pass"}
+{"id": "bad-blog-1", "hook": "Avoiding the Pitfalls of AI Agent Architecture: A Review of Key Patterns and Anti-Patterns", "angle": "An overview.", "expect": "fail"}
+{"id": "bad-blog-2", "hook": "Accelerating Retrieval-Augmented Generation with Novel Performance Optimization Techniques", "angle": "Techniques.", "expect": "fail"}
+{"id": "bad-blog-3", "hook": "Building With the New LLM Framework: A Deep Dive into RAG Capabilities", "angle": "Deep dive.", "expect": "fail"}
+{"id": "bad-hype-1", "hook": "Unlocking the future of AI agents", "angle": "Agents will change everything.", "expect": "fail"}
+{"id": "bad-hype-2", "hook": "This new model is a game-changer for developers #AI #LLM", "angle": "It is fast.", "expect": "fail"}
+{"id": "bad-long", "hook": "Here is a very long hook that keeps going and going because it tries to explain the whole post in the first line instead of making one sharp claim", "angle": "x", "expect": "fail"}
+{"id": "bad-copy", "hook": "The most reliable agent I've shipped is a for loop with a max of 3 iterations.", "angle": "Same as the source.", "source": "The most reliable agent I've shipped is a for loop with a max of 3 iterations.", "expect": "fail"}
