@@ -96,6 +96,32 @@ brand research import data/creator_research/sample.jsonl
    brand metrics report
    ```
 
+## Daily automation
+
+`brand daily` runs every step that needs no human, then writes `data/digest/latest.md`:
+
+1. imports any `*.jsonl` you dropped into `data/inbox/` (moved to `inbox/done/` after)
+2. syncs from the X API, if `X_BEARER_TOKEN` and `creators:` are set
+3. annotates new posts, then rebuilds the strategy report if anything changed
+4. generates ideas, but only when something is new (a note you edited, or new research) and fewer than 10 are waiting
+5. writes the digest: what ran, what failed, ideas waiting for you, picked ideas not written, drafts not posted
+
+One failing step (for example Ollama not running) is recorded in the digest and the rest still run. Logs go to `data/logs/`.
+
+Schedule it on Windows (daily at 08:40; pass `-Time "07:15"` to change):
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\schedule_daily.ps1
+```
+
+```bash
+Start-ScheduledTask -TaskName BrandEngineerDaily
+```
+
+The second command runs it once now as a test. Read the result with `brand digest`. Remove the schedule with `scripts\schedule_daily.ps1 -Remove`.
+
+Your part each day is about 10 minutes: write a note when something happens at work, read the digest, then `brand ideas review` / `brand content generate` / post / `brand publish record`. Posting stays manual on purpose.
+
 ## How the key parts work
 
 - **Sources can't be made up.** The LLM only returns post ids (`p_013`). Creator, URL and topic come from the database. Ids that don't exist, or that weren't shown to the model, are dropped.

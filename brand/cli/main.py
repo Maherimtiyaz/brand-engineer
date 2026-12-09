@@ -2,6 +2,8 @@
 
     brand init                       create data/profile.yaml, notes/, .env template
     brand doctor                     check config, database and LLM connection
+    brand daily [--quiet]            unattended run: import, annotate, report, ideas, digest
+    brand digest                     show the latest daily digest
 
     brand research import FILE       import creator posts from JSONL
     brand research add URL           add one post by hand
@@ -187,6 +189,67 @@ def _structured_test():
     if llm.last_seconds > 60:
         console.print("[yellow]Slow: annotating 100 posts would take over an hour. Consider a smaller "
                       "model for LLM_CHEAP_MODEL (e.g. llama3.2:3b or qwen2.5:3b).[/yellow]")
+
+
+# --------------------------------------------------------------- daily --
+
+@app.command()
+def daily(
+    ideas: bool = typer.Option(True, help="Generate ideas (--no-ideas to only collect and analyze)"),
+    n: int = typer.Option(10, help="Candidates per run"),
+    keep: int = typer.Option(5, help="Ideas kept per run"),
+    max_pending: int = typer.Option(10, help="Skip idea generation if this many are already waiting"),
+    quiet: bool = typer.Option(False, "--quiet", "-q", help="No console output (for Task Scheduler)"),
+):
+    """Run everything that needs no human, then write data/digest/latest.md."""
+    from datetime import datetime
+
+    from brand.daily import AlreadyRunning, run_daily
+
+    s = get_settings()
+    log_dir = s.data_dir / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"daily-{datetime.now():%Y-%m}.log"
+
+    def log(msg: str) -> None:
+        with log_path.open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+        if not quiet:
+            console.print(f"[dim]{msg}[/dim]")
+
+    def maybe_llm(role: str):
+        try:
+            return LLMClient(role)
+        except LLMError as e:
+            log(f"{role} model: {e}")
+            return None
+
+    log("daily run started")
+    db = _db()
+    try:
+        result = run_daily(db, s, maybe_llm("cheap"), maybe_llm("strong"), n=n, keep=keep,
+                           max_pending=max_pending, ideas=ideas, log=log)
+    except AlreadyRunning as e:
+        log(str(e))
+        raise typer.Exit(2)
+    except Exception as e:  # noqa: BLE001 - the log is the only place a scheduled run can report
+        log(f"daily run crashed: {type(e).__name__}: {e}")
+        raise
+    log(f"daily run finished, digest: {result.digest_path}" + (" (with failures)" if result.failed else ""))
+    if not quiet:
+        console.print(result.digest_path.read_text(encoding="utf-8"))
+    raise typer.Exit(1 if result.failed else 0)
+
+
+@app.command()
+def digest():
+    """Show the latest daily digest."""
+    path = get_settings().data_dir / "digest" / "latest.md"
+    if not path.exists():
+        _fail("No digest yet. Run `brand daily` once.")
+    from rich.markdown import Markdown
+
+    console.print(Markdown(path.read_text(encoding="utf-8")))
 
 
 # ------------------------------------------------------------ research --

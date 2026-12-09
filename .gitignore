@@ -1,4 +1,6 @@
-.env
+# Secrets: any .env variant (.env, .env.txt, .env.local), except the template
+.env*
+!.env.example
 .venv/
 venv/
 __pycache__/
@@ -9,3 +11,12 @@ data/brand.db
 data/brand.db-*
 data/strategy_report.json
 data/content/
+
+# Personal or generated data: keep out of git (back it up separately)
+data/profile.yaml
+data/notes/*
+!data/notes/.gitkeep
+data/inbox/
+data/digest/
+data/logs/
+data/.daily.lock
