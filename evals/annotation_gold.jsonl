@@ -1,0 +1,24 @@
+{"post": 1, "starts_with": "Most teams add a vector database", "hook_type": ["common_mistake", "contrarian_claim"]}
+{"post": 2, "starts_with": "We cut our LLM bill 60%", "hook_type": ["surprising_result"]}
+{"post": 3, "starts_with": "Shipping a new model version", "hook_type": ["announcement"]}
+{"post": 4, "starts_with": "Your agent doesn't need five tools", "hook_type": ["contrarian_claim", "common_mistake"]}
+{"post": 5, "starts_with": "Some thoughts on Kubernetes", "hook_type": ["announcement", "observation"]}
+{"post": 6, "starts_with": "Latency budget rule", "hook_type": ["how_to", "contrarian_claim", "observation"]}
+{"post": 7, "starts_with": "If your evals pass but users hate", "hook_type": ["misconception", "contrarian_claim", "common_mistake"]}
+{"post": 8, "starts_with": "LLM-as-judge agreed with our human raters", "hook_type": ["surprising_result"]}
+{"post": 9, "starts_with": "New blog post on evaluation", "hook_type": ["announcement"]}
+{"post": 10, "starts_with": "A benchmark score is a claim", "hook_type": ["misconception", "contrarian_claim"]}
+{"post": 11, "starts_with": "Reminder that our meetup", "hook_type": ["announcement"]}
+{"post": 12, "starts_with": "Three eval mistakes I see weekly", "hook_type": ["list_of_tips", "common_mistake"]}
+{"post": 13, "starts_with": "A bigger context window is not", "hook_type": ["misconception", "contrarian_claim"]}
+{"post": 14, "starts_with": "Chunk size matters less than people think", "hook_type": ["misconception", "contrarian_claim"]}
+{"post": 15, "starts_with": "Is hybrid search worth it?", "hook_type": ["question"]}
+{"post": 16, "starts_with": "Wrote up our RAG architecture", "hook_type": ["announcement"]}
+{"post": 17, "starts_with": "Most RAG failures are retrieval failures", "hook_type": ["common_mistake", "misconception", "contrarian_claim"]}
+{"post": 18, "starts_with": "Reranking is the cheapest accuracy win", "hook_type": ["how_to", "contrarian_claim", "observation", "surprising_result"]}
+{"post": 19, "starts_with": "The most reliable agent I've shipped", "hook_type": ["contrarian_claim", "personal_story", "surprising_result"]}
+{"post": 20, "starts_with": "We replaced our planner agent", "hook_type": ["surprising_result", "personal_story"]}
+{"post": 21, "starts_with": "What's your favorite agent framework?", "hook_type": ["question"]}
+{"post": 22, "starts_with": "Agents fail at the handoffs", "hook_type": ["misconception", "contrarian_claim", "observation"]}
+{"post": 23, "starts_with": "Hot take: multi-agent systems", "hook_type": ["contrarian_claim"]}
+{"post": 24, "starts_with": "Excited to share we're hiring", "hook_type": ["announcement"]}

@@ -7,6 +7,11 @@ Two modes:
       and bad hooks) and reports whether each is classified correctly. Run it
       after editing brand/generate/checks.py.
 
+  python evals/run_evals.py --annotate [--model qwen2.5:3b]
+      Uses your LLM. Labels the 24 demo posts and scores hook_type against
+      hand-labelled answers in evals/annotation_gold.jsonl. Use it to pick the
+      model for LLM_CHEAP_MODEL: compare accuracy and seconds per post.
+
   python evals/run_evals.py --live [--runs 3]
       Uses your configured LLM. Builds a throwaway database from the demo
       sample, runs annotate -> strategy -> ideas generate with the fixed note
@@ -41,6 +46,49 @@ def offline() -> int:
         print(f"{mark} {c['id']:<12} expected {c['expect']}, got {got}  {'; '.join(r.failures)[:90]}")
     print(f"\n{len(cases) - wrong}/{len(cases)} classified correctly")
     return 1 if wrong else 0
+
+
+def annotate_eval(model: str | None) -> int:
+    import time
+    from collections import Counter
+    from dataclasses import replace
+
+    from brand.analyze.annotate import annotate_post
+    from brand.collect.manual import JsonlCollector
+    from brand.config import llm_config
+    from brand.llm import LLMClient, LLMError
+    from brand.models import Post
+
+    cfg = llm_config("cheap")
+    if model:
+        cfg = replace(cfg, model=model)
+    llm = LLMClient(config=cfg)
+    gold = [json.loads(l) for l in (ROOT / "evals" / "annotation_gold.jsonl").read_text().splitlines() if l.strip()]
+    posts = JsonlCollector(ROOT / "data" / "imports" / "sample_demo.jsonl").fetch()
+    print(f"model={llm.model_name}  posts={len(gold)}")
+    right, labels, times = 0, Counter(), []
+    for g in gold:
+        p = posts[g["post"] - 1]
+        start = time.monotonic()
+        try:
+            ann = annotate_post(llm, Post(id=f"p_{g['post']:03d}", **p.model_dump()))
+        except LLMError as e:
+            print(f"ERR  p_{g['post']:03d} {e}")
+            return 1
+        times.append(time.monotonic() - start)
+        ok = ann.hook_type in g["hook_type"]
+        right += ok
+        labels[ann.hook_type] += 1
+        mark = "ok  " if ok else "MISS"
+        expect = "" if ok else f"  (expected {'/'.join(g['hook_type'])})"
+        print(f"{mark} p_{g['post']:03d} {times[-1]:5.1f}s {ann.hook_type:<18} {p.text[:50]}{expect}")
+    acc = right / len(gold)
+    print(f"\nhook_type accuracy: {right}/{len(gold)} = {acc:.0%}")
+    print(f"distinct labels used: {len(labels)}  most common: {labels.most_common(1)[0][0]} "
+          f"({labels.most_common(1)[0][1]}/{len(gold)})")
+    print(f"seconds per post: median {sorted(times)[len(times) // 2]:.1f}, first {times[0]:.1f}")
+    print("Rough guide: 75%+ is good enough for the strategy report; under 60% the report is noise.")
+    return 0
 
 
 def live(runs: int) -> int:
@@ -101,6 +149,10 @@ def live(runs: int) -> int:
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--live", action="store_true")
+    p.add_argument("--annotate", action="store_true")
+    p.add_argument("--model", help="override the cheap model for --annotate")
     p.add_argument("--runs", type=int, default=2)
     a = p.parse_args()
+    if a.annotate:
+        sys.exit(annotate_eval(a.model))
     sys.exit(live(a.runs) if a.live else offline())
