@@ -2,8 +2,14 @@
 
     brand init                       create data/profile.yaml, notes/, .env template
     brand doctor                     check config, database and LLM connection
-    brand daily [--quiet]            unattended run: import, annotate, report, ideas, digest
+    brand daily [--quiet]            unattended run: research topics, write drafts, digest
     brand digest                     show the latest daily digest
+
+    brand topics fetch               pull today's tech/AI topics (HN, HF papers, your feeds)
+    brand topics list                ranked topics not drafted yet
+    brand draft TOPIC_ID             write a draft about one topic now
+    brand chat DRAFT_ID              talk about a draft and rewrite it together
+    brand post DRAFT_ID [--variant]  open X with the text filled in, then record it
 
     brand research import FILE       import creator posts from JSONL
     brand research add URL           add one post by hand
@@ -55,6 +61,8 @@ ideas_app = typer.Typer(help="Generate and review post ideas.", no_args_is_help=
 content_app = typer.Typer(help="Write posts from ideas.", no_args_is_help=True)
 publish_app = typer.Typer(help="Record what you posted.", no_args_is_help=True)
 metrics_app = typer.Typer(help="Import and report your own post metrics.", no_args_is_help=True)
+topics_app = typer.Typer(help="Daily tech/AI topics to write about.", no_args_is_help=True)
+app.add_typer(topics_app, name="topics")
 app.add_typer(research_app, name="research")
 app.add_typer(ideas_app, name="ideas")
 app.add_typer(content_app, name="content")
@@ -199,6 +207,8 @@ def daily(
     n: int = typer.Option(10, help="Candidates per run"),
     keep: int = typer.Option(5, help="Ideas kept per run"),
     max_pending: int = typer.Option(10, help="Skip idea generation if this many are already waiting"),
+    drafts: int = typer.Option(3, help="Drafts to write from today's topics (0 to turn off)"),
+    max_unposted: int = typer.Option(9, help="Stop writing drafts while this many are not posted yet"),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="No console output (for Task Scheduler)"),
 ):
     """Run everything that needs no human, then write data/digest/latest.md."""
@@ -228,7 +238,8 @@ def daily(
     db = _db()
     try:
         result = run_daily(db, s, maybe_llm("cheap"), maybe_llm("strong"), n=n, keep=keep,
-                           max_pending=max_pending, ideas=ideas, log=log)
+                           max_pending=max_pending, ideas=ideas, log=log,
+                           topic_drafts=drafts, max_unposted=max_unposted)
     except AlreadyRunning as e:
         log(str(e))
         raise typer.Exit(2)
@@ -637,6 +648,179 @@ def metrics_report():
                       "export a newer CSV.[/yellow]")
     if r["tracked_posts"] < 20:
         console.print("[dim]Fewer than 20 tracked posts: read this as anecdotes, not evidence.[/dim]")
+
+
+# ------------------------------------------------------ topics & chat --
+
+@topics_app.command("fetch")
+def topics_fetch():
+    """Pull today's tech/AI topics from Hacker News, Hugging Face papers and your feeds."""
+    from brand.research.topics import fetch_all
+
+    profile = load_profile(get_settings().profile_path)
+    with console.status("Fetching topics..."):
+        r = fetch_all(profile.feeds)
+    new = _db().add_topics(r.topics)
+    for name, count in r.per_source.items():
+        console.print(f"  {name}: {count}")
+    for e in r.errors:
+        console.print(f"[yellow]failed[/yellow] {e}")
+    console.print(f"[green]{new} new topics[/green]. See them ranked: brand topics list")
+
+
+@topics_app.command("list")
+def topics_list(limit: int = typer.Option(20), days: int = typer.Option(3, help="Fetched in the last N days")):
+    """Topics not drafted yet, best first for you."""
+    from brand.research.topics import rank
+
+    profile = load_profile(get_settings().profile_path)
+    ranked = rank(_db().list_topics("new", days=days), profile.topics or profile.expertise)
+    if not ranked:
+        _fail("No new topics. Run `brand topics fetch`.")
+    t = Table("id", "score", "source", "title", "matched")
+    for r in ranked[:limit]:
+        t.add_row(r.topic_id, f"{r.score:.2f}", r.source, r.title[:70], ", ".join(r.matched[:3]))
+    console.print(t)
+    console.print("Write about one now: brand draft <id>")
+
+
+@app.command()
+def draft(topic_id: str):
+    """Write a draft about one topic now (any topic from `brand topics list`)."""
+    from brand.generate.topic_post import draft_topic
+    from brand.research.topics import RankedTopic
+
+    s = get_settings()
+    db = _db()
+    row = db.get_topic(topic_id)
+    if not row:
+        _fail(f"No topic {topic_id}. See `brand topics list`.")
+    profile = load_profile(s.profile_path)
+    topic = RankedTopic(row["id"], row["title"], row["url"], row["source"], row["summary"] or "", 0.0, [],
+                        row["discussion_url"])
+    llm = _llm("strong")
+    try:
+        with console.status("Writing..."):
+            r = draft_topic(db, llm, topic, profile, load_notes(s.notes_dir),
+                            strategy_mod.load_report(s.report_path), extra_banned=profile.avoid)
+    except LLMError as e:
+        _fail(str(e))
+    if r.skipped:
+        _fail(f"The model skipped it: {r.skipped}")
+    _print_draft(r.draft)
+
+
+def _pick_variant(draft, variant: int):
+    if not 1 <= variant <= len(draft.variants):
+        _fail(f"Variant must be 1-{len(draft.variants)}")
+    return draft.variants[variant - 1]
+
+
+@app.command()
+def chat(draft_id: str, variant: int = typer.Option(1, help="Variant to start from")):
+    """Talk about a draft and rewrite it together.
+
+    Type anything: questions about the topic, "make it shorter", "more opinionated",
+    "turn it into a thread". Commands: /show, /save, /post, /quit.
+    """
+    from brand.generate.topic_post import add_variant, chat_turn
+
+    s = get_settings()
+    db = _db()
+    d = db.get_draft(draft_id)
+    if not d:
+        _fail(f"No draft {draft_id}. See `brand content list`.")
+    idea = db.get_idea(d.idea_id)
+    posts = list(_pick_variant(d, variant).posts)
+    profile = load_profile(s.profile_path)
+    notes = load_notes(s.notes_dir)
+    llm = _llm("strong")
+    history: list[tuple[str, str]] = []
+    changed = False
+
+    def show():
+        body = "\n\n---\n\n".join(f"{p}\n[dim]({len(p)} chars)[/dim]" for p in posts)
+        console.print(Panel(body, title=f"{draft_id} working draft", title_align="left", border_style="green"))
+
+    if idea and idea.topic:
+        console.print(f"[bold]{idea.topic.title}[/bold]\n[dim]{idea.topic.url}[/dim]")
+    show()
+    console.print("[dim]Talk about it or ask for changes. /save keeps the new version, /post opens X, /quit leaves.[/dim]")
+    while True:
+        try:
+            msg = console.input("[bold cyan]you>[/bold cyan] ").strip()
+        except (EOFError, KeyboardInterrupt):
+            msg = "/quit"
+        if not msg:
+            continue
+        if msg in ("/quit", "/exit", "/q"):
+            if changed and typer.confirm("Save the new version first?", default=True):
+                console.print(f"Saved as variant {add_variant(db, d, posts)}.")
+            break
+        if msg == "/show":
+            show()
+            continue
+        if msg in ("/save", "/post"):
+            n = add_variant(db, d, posts) if changed else variant
+            changed = False
+            if msg == "/save":
+                console.print(f"Saved as variant {n}. Post later: brand post {draft_id} --variant {n}")
+                continue
+            _open_post(db, d, n)
+            break
+        try:
+            with console.status("Thinking..."):
+                out = chat_turn(llm, profile, notes, idea, posts, history, msg)
+        except LLMError as e:
+            console.print(f"[red]{e}[/red]")
+            continue
+        history += [("AUTHOR", msg), ("YOU", out.reply)]
+        console.print(f"[bold magenta]claude>[/bold magenta] {out.reply}")
+        if out.posts and out.posts != posts:
+            posts = out.posts
+            changed = True
+            show()
+
+
+def _open_post(db: Database, d, variant: int) -> None:
+    import webbrowser
+
+    from brand.generate.topic_post import post_intent_url
+
+    v = d.variants[variant - 1]
+    idea = db.get_idea(d.idea_id)
+    url = post_intent_url(v.posts[0])
+    console.print(f"Opening X with variant {variant}. If no browser opens, use:\n{url}")
+    webbrowser.open(url)
+    if len(v.posts) > 1:
+        console.print("[bold]It's a thread.[/bold] Post the first one, then reply to it with each of these:")
+        for k, p in enumerate(v.posts[1:], start=2):
+            console.print(Panel(p, title=f"{k}/{len(v.posts)}", title_align="left"))
+    if idea and idea.topic:
+        console.print(f"Tip: put the link in a reply, not the post: {idea.topic.url}")
+    link = console.input("After posting, paste the post's URL to record it (Enter to skip): ").strip()
+    if not link:
+        return
+    x_id = status_id_from_url(link)
+    if not x_id:
+        console.print("[yellow]Couldn't find a post id in that URL; not recorded.[/yellow] "
+                      f"Later: brand publish record {d.id} --variant {variant} --url <url>")
+        return
+    db.record_published(x_post_id=x_id, url=link, text=v.text, draft_id=d.id, idea=idea, fmt=v.format)
+    if idea:
+        db.set_idea_status(idea.id, "published")
+    console.print(f"[green]recorded[/green] {x_id}")
+
+
+@app.command()
+def post(draft_id: str, variant: int = typer.Option(1, help="Which variant to post")):
+    """Open X with the draft filled in (free, no API), then record the post."""
+    db = _db()
+    d = db.get_draft(draft_id)
+    if not d:
+        _fail(f"No draft {draft_id}. See `brand content list`.")
+    _pick_variant(d, variant)
+    _open_post(db, d, variant)
 
 
 def main():

@@ -7,6 +7,7 @@ Tables:
   drafts       written post variants (stage 7)
   published    what you actually posted (stage 8)
   metrics      metric snapshots for your own posts (stage 9)
+  topics       daily tech/AI news items that drafts are written about
 """
 from __future__ import annotations
 
@@ -98,6 +99,22 @@ CREATE TABLE IF NOT EXISTS metrics (
     engagements     INTEGER,
     PRIMARY KEY (x_post_id, captured_at)
 );
+
+CREATE TABLE IF NOT EXISTS topics (
+    id              TEXT PRIMARY KEY,
+    seq             INTEGER NOT NULL UNIQUE,
+    source          TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    url             TEXT NOT NULL UNIQUE,
+    summary         TEXT,
+    score           INTEGER NOT NULL DEFAULT 0,
+    comments        INTEGER NOT NULL DEFAULT 0,
+    published_at    TEXT,
+    discussion_url  TEXT,
+    status          TEXT NOT NULL DEFAULT 'new',  -- new | drafted | skipped
+    fetched_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_topics_status ON topics(status, fetched_at);
 """
 
 
@@ -337,6 +354,48 @@ class Database:
 
     def list_published(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM published ORDER BY published_at DESC").fetchall()
+
+    # ------------------------------------------------------------ topics --
+
+    def add_topics(self, items) -> int:
+        """Insert new topics (by URL); refresh score and comments of known ones. Returns how many were new."""
+        new = 0
+        for t in items:
+            row = self.conn.execute("SELECT id FROM topics WHERE url = ?", (t.url,)).fetchone()
+            if row:
+                self.conn.execute("UPDATE topics SET score = MAX(score, ?), comments = MAX(comments, ?) WHERE id = ?",
+                                  (t.score, t.comments, row["id"]))
+                continue
+            seq = (self.conn.execute("SELECT MAX(seq) FROM topics").fetchone()[0] or 0) + 1
+            self.conn.execute(
+                """INSERT INTO topics (id, seq, source, title, url, summary, score, comments, published_at,
+                     discussion_url, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (f"t_{seq:03d}", seq, t.source, t.title, t.url, t.summary, t.score, t.comments,
+                 t.published_at, t.discussion_url, now_iso()),
+            )
+            new += 1
+        self.conn.commit()
+        return new
+
+    def list_topics(self, status: str | None = "new", days: int = 3) -> list[dict]:
+        sql = "SELECT * FROM topics WHERE fetched_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', ?)"
+        args: list = [f"-{days} days"]
+        if status:
+            sql += " AND status = ?"
+            args.append(status)
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY seq DESC", args).fetchall()]
+
+    def get_topic(self, topic_id: str) -> dict | None:
+        row = self.conn.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
+        return dict(row) if row else None
+
+    def set_topic_status(self, topic_id: str, status: str) -> None:
+        self.conn.execute("UPDATE topics SET status = ? WHERE id = ?", (status, topic_id))
+        self.conn.commit()
+
+    def update_draft(self, draft: Draft) -> None:
+        self.conn.execute("UPDATE drafts SET data = ? WHERE id = ?", (draft.model_dump_json(), draft.id))
+        self.conn.commit()
 
     # ----------------------------------------------------------- metrics --
 

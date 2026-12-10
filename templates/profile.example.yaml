@@ -33,3 +33,18 @@ creators:
   - hwchase17
   - rasbt
   - _jasonwei
+
+# Daily research: words that make a tech/AI story relevant to YOU. Stories
+# matching these rank above general tech news. Built-in AI keywords still apply.
+topics:
+  - RAG
+  - evals
+  - agents
+  - local models
+  - Ollama
+  - inference
+
+# Extra RSS/Atom feeds to research daily (Hacker News and Hugging Face daily
+# papers are always included).
+feeds:
+  - https://simonwillison.net/atom/everything/

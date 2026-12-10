@@ -90,6 +90,16 @@ class CritiqueResult(BaseModel):
     attempts: int = 1
 
 
+class TopicRef(BaseModel):
+    """The news item a topic-based idea is about."""
+
+    topic_id: str
+    title: str
+    url: str
+    source: str
+    discussion_url: str | None = None
+
+
 class Idea(BaseModel):
     id: str
     hook: str
@@ -103,6 +113,7 @@ class Idea(BaseModel):
     status: Literal["candidate", "picked", "rejected", "saved", "written", "published"] = "candidate"
     reject_reason: str | None = None
     critique: CritiqueResult | None = None
+    topic: TopicRef | None = None
     created_at: str | None = None
 
     @property
@@ -151,3 +162,22 @@ class Draft(BaseModel):
     variants: list[DraftVariant]
     warnings: list[str] = Field(default_factory=list)
     created_at: str | None = None
+
+
+class TopicPostOut(BaseModel):
+    """What the writer returns for one news topic: a take, then 2 variants."""
+
+    skip: bool = Field(default=False, description="true if this topic doesn't suit the author at all")
+    skip_reason: str = ""
+    hook: str = Field(default="", description="The opening line, as it would appear on X")
+    angle: str = Field(default="", description="The author's take: what it means for engineers shipping this stuff")
+    hook_type: HookType = "observation"
+    structure: Structure = "single_insight"
+    variants: list[DraftVariant] = Field(default_factory=list)
+
+
+class ChatOut(BaseModel):
+    """One turn of `brand chat`: an answer, and the full new draft if it changed."""
+
+    reply: str = Field(description="Your answer to the author, short and direct")
+    posts: list[str] = Field(default_factory=list, description="The full revised draft (one entry per post), or [] if unchanged")

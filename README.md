@@ -1,6 +1,6 @@
 # Brand Engineer
 
-Studies what strong technical creators post on X, works out which patterns perform, and combines those patterns with your own notes to produce original X posts in your voice.
+Researches what's happening in tech and AI every day, writes X posts with your take on it in your voice, and lets you talk drafts through before posting. It also studies what strong technical creators post, to learn which hook patterns perform, and turns your own notes into original posts.
 
 It's a fixed pipeline of small stages, not an agent system. Each stage saves its output to `data/brand.db`, so when a post comes out generic you can see which stage caused it.
 
@@ -98,15 +98,35 @@ brand research import data/creator_research/sample.jsonl
 
 ## Daily automation
 
-`brand daily` runs every step that needs no human, then writes `data/digest/latest.md`:
+Every day `brand daily` researches what's happening in tech/AI and writes drafts for you to post:
 
-1. imports any `*.jsonl` you dropped into `data/inbox/` (moved to `inbox/done/` after)
-2. syncs from the X API, if `X_BEARER_TOKEN` and `creators:` are set
-3. annotates new posts, then rebuilds the strategy report if anything changed
-4. generates ideas, but only when something is new (a note you edited, or new research) and fewer than 10 are waiting
-5. writes the digest: what ran, what failed, ideas waiting for you, picked ideas not written, drafts not posted
+1. **topics**: pulls the day's stories from Hacker News (last 36 hours, 40+ points), Hugging Face daily papers, and any RSS/Atom feeds under `feeds:` in `profile.yaml`. Free, no API keys.
+2. **rank**: keeps only tech/AI stories (built-in keywords plus your `topics:` in `profile.yaml`), ranked by relevance to you, popularity within its source, and freshness. At most 2 from any one source.
+3. **drafts**: for the best 3 (`--drafts N`), writes your take on the story, 2 variants each, in your voice, using the hook patterns from your research. It never invents numbers or claims you tried something unless a note says so. Off-topic stories are skipped. It stops writing new drafts once 9 are waiting unposted (`--max-unposted`).
+4. Also: imports `data/inbox/*.jsonl`, syncs X if `X_BEARER_TOKEN` is set, annotates new posts, rebuilds the strategy report, and generates ideas from your notes when there's a new note.
+5. **digest**: `data/digest/latest.md` with today's drafts first, each with an "open in X" link, then ideas, then what ran.
 
 One failing step (for example Ollama not running) is recorded in the digest and the rest still run. Logs go to `data/logs/`.
+
+Your part each day, about 10 minutes:
+
+```bash
+brand digest
+```
+
+```bash
+brand chat d_2026w50_01_1
+```
+
+`brand chat` is a conversation about one draft: ask what the story is about, push back on the angle, say "shorter", "more opinionated", "make it a thread". `/save` keeps the new version as another variant, `/post` opens X, `/quit` leaves.
+
+```bash
+brand post d_2026w50_01_1 --variant 1
+```
+
+`brand post` opens x.com with the text already in the compose box (free, no API). For a thread it prints the remaining posts to reply with. Paste the post URL afterwards and it's recorded for metrics.
+
+On demand: `brand topics fetch`, `brand topics list`, then `brand draft t_012` for any story you want to write about.
 
 Schedule it on Windows (daily at 08:40; pass `-Time "07:15"` to change):
 
@@ -120,7 +140,7 @@ Start-ScheduledTask -TaskName BrandEngineerDaily
 
 The second command runs it once now as a test. Read the result with `brand digest`. Remove the schedule with `scripts\schedule_daily.ps1 -Remove`.
 
-Your part each day is about 10 minutes: write a note when something happens at work, read the digest, then `brand ideas review` / `brand content generate` / post / `brand publish record`. Posting stays manual on purpose.
+Drafts use the strong model, three calls a day minimum. On a laptop without a GPU use `LLM_STRONG_MODEL=qwen2.5:3b` (or a hosted model); an 8B model on CPU can take minutes per call.
 
 ## How the key parts work
 

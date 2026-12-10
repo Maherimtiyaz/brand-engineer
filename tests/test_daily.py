@@ -30,6 +30,14 @@ def _strong(db):
     return FakeLLM({IdeasOut: ideas})
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Daily runs fetch topics from the internet; these tests use none."""
+    from brand.research import topics
+
+    monkeypatch.setattr(topics, "fetch_all", lambda feeds=(): topics.FetchReport())
+
+
 @pytest.fixture
 def env(tmp_path):
     settings = Settings(data_dir=tmp_path)
@@ -54,7 +62,8 @@ def test_full_daily_run(env):
     _add_note(settings)
     result = run_daily(db, settings, _cheap(), _strong(db))
     st = _status(result)
-    assert st == {"import inbox": "ok", "x sync": "skipped", "annotate": "ok", "strategy": "ok", "ideas": "ok"}
+    assert st == {"import inbox": "ok", "x sync": "skipped", "topics": "ok", "annotate": "ok", "strategy": "ok",
+                  "drafts": "skipped", "ideas": "ok"}
     assert db.count("posts") == 24 and len(db.list_ideas("candidate")) == 1
     assert not list((settings.data_dir / "inbox").glob("*.jsonl"))  # moved to done/
     assert len(list((settings.data_dir / "inbox" / "done").glob("*.jsonl"))) == 1

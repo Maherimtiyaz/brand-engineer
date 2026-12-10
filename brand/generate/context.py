@@ -24,6 +24,8 @@ class Profile:
     avoid: list[str] = field(default_factory=list)
     voice_samples: list[str] = field(default_factory=list)
     creators: list[str] = field(default_factory=list)
+    topics: list[str] = field(default_factory=list)  # keywords for daily research
+    feeds: list[str] = field(default_factory=list)  # extra RSS/Atom feeds for daily research
 
     def as_prompt(self) -> str:
         lines = []
@@ -47,7 +49,7 @@ def load_profile(path: Path) -> Profile:
         return Profile()
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     known = {k: v for k, v in data.items() if k in Profile.__dataclass_fields__}
-    for key in ("expertise", "pillars", "avoid", "voice_samples", "creators"):
+    for key in ("expertise", "pillars", "avoid", "voice_samples", "creators", "topics", "feeds"):
         if key in known and known[key] is None:
             known[key] = []
     return Profile(**known)
